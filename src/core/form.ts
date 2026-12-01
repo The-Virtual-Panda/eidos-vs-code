@@ -110,6 +110,8 @@ export function blueprintForm(index: ProjectIndex, blueprint: Blueprint): Form {
   const framework = index.snapshot.framework;
   const folder = framework.folders.find((candidate) => candidate.name === blueprint.collection);
   const variants = folder?.variants ?? [];
+  // the CLI reads a page's variant from its eidos block or the old top-level place; an older CLI left it among the properties only
+  const pageVariant = blueprint.variant ?? asText(blueprint.properties['variant']);
   const fields: Field[] = [];
 
   // a new title renames the blueprint, which stays in the app and `eidos move`
@@ -121,7 +123,7 @@ export function blueprintForm(index: ProjectIndex, blueprint: Blueprint): Form {
       name: 'variant',
       label: 'Variant',
       kind: 'select',
-      value: asText(blueprint.properties['variant']),
+      value: pageVariant,
       options: variants.map((variant) => ({ value: variant.name, label: variant.name === defaultVariant ? `${variant.name} (default)` : variant.name })),
       clearable: true,
     });
@@ -133,7 +135,7 @@ export function blueprintForm(index: ProjectIndex, blueprint: Blueprint): Form {
   }
 
   const tasks = index.tasksServing(blueprint.id).map((task) => ({ id: task.id, title: task.title, status: task.status, color: statusColor(index.snapshot.backlog?.settings ?? emptySettings, task.status) }));
-  const variantName = asText(blueprint.properties['variant']) ?? variants.find((variant) => variant.default)?.name ?? null;
+  const variantName = pageVariant ?? variants.find((variant) => variant.default)?.name ?? null;
   const subtitle = [label(blueprint.collection), variantName, blueprint.group].filter((part) => part).join(' · ');
   const form: Form = { kind: 'blueprint', id: blueprint.id, title: blueprint.title, subtitle, file: blueprint.path, fields };
   if (index.snapshot.backlog) form.tasks = tasks;

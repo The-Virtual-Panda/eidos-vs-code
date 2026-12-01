@@ -19,6 +19,15 @@ test("a blueprint's form: its collection's properties, typed, with what the CLI 
   );
 });
 
+test("a blueprint's variant is read from its eidos block, where the CLI gives it, and from the old place an older CLI left among the properties", () => {
+  const blueprint = index.blueprint('B-A45');
+  assert.ok(blueprint);
+  const variantOf = (page: typeof blueprint) => blueprintForm(index, page).fields.find((field) => field.name === 'variant')?.value;
+  assert.equal(variantOf({ ...blueprint, variant: 'micro', properties: { ...blueprint.properties, eidos: { variant: 'micro' } } }), 'micro');
+  assert.equal(variantOf({ ...blueprint, variant: null, properties: { ...blueprint.properties, variant: 'micro' } }), 'micro');
+  assert.match(blueprintForm(index, { ...blueprint, variant: 'micro' }).subtitle, /micro/);
+});
+
 test("a task's form: the format's properties in the backlog's order, selects for its board's statuses and priorities, and the project's own", () => {
   const task = index.task('T-B12.2');
   assert.ok(task);
