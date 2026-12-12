@@ -8,3 +8,6 @@ dist/
 
 # a local preview of the webviews, never committed
 .claude/
+
+# Eidos project: online, synced, not git
+/Blueprints/
