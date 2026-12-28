@@ -66,6 +66,9 @@ jobs:
       - name: Extension Development Host checks
         run: xvfb-run -a pnpm test:host test/host/project
 
+      - name: Extension Development Host checks, an Eidos workspace
+        run: xvfb-run -a pnpm test:host:workspace test/host/project
+
       - name: Package
         run: pnpm package
 
