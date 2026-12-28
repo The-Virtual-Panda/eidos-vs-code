@@ -41,6 +41,9 @@ export interface BoardChoice {
 
 export interface BoardState {
   project: string;
+  // the window's projects, for the header's project select; empty with one project (B-K57 REQ11)
+  projects: BoardChoice[];
+  projectRoot: string;
   boards: BoardChoice[];
   board: string | null;
   title: string;
@@ -67,4 +70,5 @@ export type BoardToExtension =
   | { type: 'search'; text: string }
   | { type: 'filter'; name: 'milestone' | 'assignee' | 'type' | 'priority' | 'board'; value: string | null }
   | { type: 'assignedToMe'; value: boolean }
-  | { type: 'refresh' };
+  | { type: 'refresh' }
+  | { type: 'project'; root: string };

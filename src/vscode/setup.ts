@@ -9,7 +9,7 @@ import type { Projects } from './projects.ts';
 import type { Notices } from './notices.ts';
 
 export interface Setup extends vscode.Disposable {
-  // Finds the eidos again, then reads every project when one is ready
+  // Finds the eidos again, then finds the projects with it and reads those needed when one is ready
   locate(): Promise<CliStatus>;
 }
 
@@ -22,11 +22,10 @@ export function registerSetup(cli: EidosCli, projects: Projects, notices: Notice
       try {
         const status = await cli.locate(vscode.workspace.getConfiguration('eidos').get<string>('path', ''));
         await vscode.commands.executeCommand('setContext', 'eidos.cli', status);
-        projects.refresh();
-        if (status === 'ready') {
-          await Promise.all(projects.all.map((project) => project.read()));
-          for (const project of projects.all) project.scheduleCheck(0);
-        } else if (projects.all.length > 0) {
+        // the Eidos workspace is read through the eidos found, and the projects in use read and checked (B-K57 REQ14);
+        // with none, the folders' projects and workspace files still turn the views on, so their welcome shows
+        await projects.discover();
+        if (status !== 'ready' && (projects.all.length > 0 || projects.workspaceFiles.length > 0)) {
           offer(status);
         }
         return status;

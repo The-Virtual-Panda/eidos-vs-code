@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const name = path.basename(process.argv[1]);
-const own = /eidos-(\d+\.\d+\.\d+)/.exec(name)?.[1] ?? '0.22.0';
+const own = /eidos-(\d+\.\d+\.\d+)/.exec(name)?.[1] ?? '0.38.0';
 const pinFile = path.join(process.cwd(), 'pin');
 const pinned = fs.existsSync(pinFile) ? fs.readFileSync(pinFile, 'utf8').trim() : null;
 const runs = process.env.EIDOS_USE_VERSION || pinned || own;

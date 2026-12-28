@@ -2,7 +2,7 @@
   "name": "eidos",
   "displayName": "Eidos MD Specs and Backlog",
   "description": "The developer's workflow with Eidos in VS Code: specs and tasks in a sidebar, a Properties panel for their frontmatter, a board, check findings in Problems, and ids that hover and open.",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "publisher": "the-virtual-panda",
   "license": "SEE LICENSE IN LICENSE",
   "icon": "media/icon.png",
@@ -15,7 +15,7 @@
     "url": "git+https://github.com/The-Virtual-Panda/eidos-vs-code.git"
   },
   "eidos": {
-    "minimum": "0.22.0"
+    "minimum": "0.38.0"
   },
   "engines": {
     "vscode": "^1.95.0",
@@ -38,7 +38,8 @@
   "activationEvents": [
     "workspaceContains:**/.eidos/Framework.yaml",
     "workspaceContains:**/.eidos/Framework.yml",
-    "workspaceContains:**/.eidos/Framework.json"
+    "workspaceContains:**/.eidos/Framework.json",
+    "workspaceContains:*.eidos-workspace"
   ],
   "contributes": {
     "configuration": {
@@ -114,7 +115,15 @@
       { "command": "eidos.clearBacklogFilters", "title": "Clear Backlog Filters", "category": "Eidos", "icon": "$(clear-all)" },
       { "command": "eidos.showEidosOutput", "title": "Show Output", "category": "Eidos" },
       { "command": "eidos.installCli", "title": "Install the Eidos CLI", "category": "Eidos" },
-      { "command": "eidos.updateCli", "title": "Update eidos", "category": "Eidos" }
+      { "command": "eidos.updateCli", "title": "Update eidos", "category": "Eidos" },
+      { "command": "eidos.focusProject", "title": "Focus Project…", "category": "Eidos", "icon": "$(layers)" },
+      { "command": "eidos.changeFocus", "title": "Focus Project…", "category": "Eidos", "icon": "$(layers-active)" },
+      { "command": "eidos.switchWorkspace", "title": "Switch Workspace…", "category": "Eidos" },
+      { "command": "eidos.addProjectToWorkspace", "title": "Add Project to Workspace…", "category": "Eidos", "icon": "$(add)" },
+      { "command": "eidos.addToWorkspace", "title": "Add to Workspace", "category": "Eidos" },
+      { "command": "eidos.removeFromWorkspace", "title": "Remove from Workspace", "category": "Eidos" },
+      { "command": "eidos.locateFolder", "title": "Locate Folder…", "category": "Eidos" },
+      { "command": "eidos.newWorkspace", "title": "New Workspace…", "category": "Eidos" }
     ],
     "menus": {
       "view/title": [
@@ -124,7 +133,15 @@
         { "command": "eidos.openBoard", "when": "view == eidos.backlog", "group": "navigation@4" },
         { "command": "eidos.toggleAssignedToMe", "when": "view == eidos.backlog", "group": "filters@1" },
         { "command": "eidos.clearBacklogFilters", "when": "view == eidos.backlog", "group": "filters@2" },
-        { "command": "eidos.refresh", "when": "view == eidos.core", "group": "navigation@1" }
+        { "command": "eidos.focusProject", "when": "view == eidos.core && eidos.manyProjects && !eidos.focused", "group": "navigation@1" },
+        { "command": "eidos.changeFocus", "when": "view == eidos.core && eidos.manyProjects && eidos.focused", "group": "navigation@1" },
+        { "command": "eidos.addProjectToWorkspace", "when": "view == eidos.core && eidos.hasWorkspace", "group": "navigation@2" },
+        { "command": "eidos.refresh", "when": "view == eidos.core", "group": "navigation@3" },
+        { "command": "eidos.switchWorkspace", "when": "view == eidos.core && eidos.manyWorkspaces", "group": "workspace@1" },
+        { "command": "eidos.newWorkspace", "when": "view == eidos.core && !eidos.hasWorkspace", "group": "workspace@2" },
+        { "command": "eidos.locateFolder", "when": "view == eidos.core && eidos.hasWorkspace", "group": "workspace@3" },
+        { "command": "eidos.focusProject", "when": "view == eidos.backlog && eidos.manyProjects && !eidos.focused", "group": "navigation@0" },
+        { "command": "eidos.changeFocus", "when": "view == eidos.backlog && eidos.manyProjects && eidos.focused", "group": "navigation@0" }
       ],
       "commandPalette": [
         { "command": "eidos.goToBlueprint", "when": "eidos.active" },
@@ -141,7 +158,24 @@
         { "command": "eidos.toggleAssignedToMe", "when": "eidos.active" },
         { "command": "eidos.clearBacklogFilters", "when": "eidos.active" },
         { "command": "eidos.installCli", "when": "eidos.cli == missing" },
-        { "command": "eidos.updateCli", "when": "eidos.cli == outdated" }
+        { "command": "eidos.updateCli", "when": "eidos.cli == outdated" },
+        { "command": "eidos.focusProject", "when": "eidos.active" },
+        { "command": "eidos.changeFocus", "when": "false" },
+        { "command": "eidos.switchWorkspace", "when": "eidos.manyWorkspaces" },
+        { "command": "eidos.addProjectToWorkspace", "when": "eidos.active" },
+        { "command": "eidos.addToWorkspace", "when": "false" },
+        { "command": "eidos.removeFromWorkspace", "when": "eidos.hasWorkspace" },
+        { "command": "eidos.locateFolder", "when": "eidos.hasWorkspace" },
+        { "command": "eidos.newWorkspace", "when": "eidos.active && !eidos.hasWorkspace" }
+      ],
+      "view/item/context": [
+        { "command": "eidos.focusProject", "when": "(view == eidos.core || view == eidos.backlog) && viewItem =~ /^project:(listed|moved|unlisted|alone)$/", "group": "1_focus@1" },
+        { "command": "eidos.openBoard", "when": "view == eidos.backlog && viewItem =~ /^project:(listed|moved|unlisted|alone)$/", "group": "2_backlog@1" },
+        { "command": "eidos.newTask", "when": "view == eidos.backlog && viewItem =~ /^project:(listed|moved|unlisted|alone)$/", "group": "2_backlog@2" },
+        { "command": "eidos.filterBacklog", "when": "view == eidos.backlog && viewItem =~ /^project:(listed|moved|unlisted|alone)$/", "group": "2_backlog@3" },
+        { "command": "eidos.addToWorkspace", "when": "(view == eidos.core || view == eidos.backlog) && viewItem == project:unlisted", "group": "3_workspace@1" },
+        { "command": "eidos.locateFolder", "when": "(view == eidos.core || view == eidos.backlog) && viewItem =~ /^project:(missing|moved)$/", "group": "3_workspace@2" },
+        { "command": "eidos.removeFromWorkspace", "when": "(view == eidos.core || view == eidos.backlog) && viewItem =~ /^project:(listed|moved|missing)$/", "group": "3_workspace@3" }
       ]
     },
     "colors": [
@@ -158,6 +192,7 @@
     "check": "tsc --noEmit -p tsconfig.json",
     "test": "node --test --experimental-strip-types \"test/*.test.ts\"",
     "test:host": "node scripts/build.mjs && node test/host/run.mjs",
+    "test:host:workspace": "node scripts/build.mjs && node test/host/run.mjs --workspace",
     "package": "node scripts/package.mjs"
   },
   "devDependencies": {

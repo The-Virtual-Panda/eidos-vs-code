@@ -120,7 +120,7 @@ textarea { resize: vertical; }
 .row-title .board-title { font-size: 20px; font-weight: 600; margin: 0; }
 .row-title .count { font-size: 14px; }
 .spacer { flex: 1; }
-.project-chip, .board-select { width: auto; font-size: 11px; border: 1px solid var(--border); border-radius: 4px; padding: 1px 8px; }
+.project-chip, .board-select, .project-select { width: auto; font-size: 11px; border: 1px solid var(--border); border-radius: 4px; padding: 1px 8px; }
 .row-search .search { width: 320px; max-width: 100%; }
 .icon { width: 28px; height: 28px; padding: 0; background: var(--vscode-input-background); border: 1px solid var(--border); }
 .filter, .toggle { width: auto; font-size: 12px; border: 1px solid var(--border); border-radius: 4px; padding: 3px 8px; background: var(--vscode-input-background); }

@@ -14,11 +14,11 @@ function fake(name: string): string {
   chmodSync(file, 0o755);
   return file;
 }
-const minimum = '0.22.0';
-const older = fake('eidos-0.20.0');
-const current = fake('eidos-0.22.0');
-const newer = fake('eidos-0.23.0');
-const broken = fake('eidos-0.23.0-broken');
+const minimum = '0.38.0';
+const older = fake('eidos-0.36.0');
+const current = fake('eidos-0.38.0');
+const newer = fake('eidos-0.39.0');
+const broken = fake('eidos-0.39.0-broken');
 const nowhere = path.join(dir, 'no-eidos-here');
 
 function project(pin?: string): string {
@@ -69,7 +69,7 @@ test('runs the first installed eidos the extension reads', async () => {
   const cli = new EidosCli(host(), minimum, installed(nowhere, older, current, newer));
   assert.equal(await cli.locate(''), 'ready');
   assert.equal(cli.binary?.path, current);
-  assert.equal(cli.binary?.version, '0.22.0');
+  assert.equal(cli.binary?.version, '0.38.0');
 });
 
 test('with no eidos installed, nothing runs and the reason says how to get one', async () => {
@@ -84,7 +84,7 @@ test('with only an older eidos installed, it is not run and the reason names bot
   assert.equal(await cli.locate(''), 'outdated');
   assert.equal(cli.binary, null);
   assert.equal(cli.outdated?.path, older);
-  assert.match(cli.problem ?? '', /0\.20\.0.*0\.22\.0 or later/);
+  assert.match(cli.problem ?? '', /0\.36\.0.*0\.38\.0 or later/);
 });
 
 test('an eidos.path the extension reads comes before the installed one', async () => {
@@ -101,43 +101,43 @@ test('an eidos.path older than the extension reads is not used, and says so once
   await cli.locate(older);
   assert.equal(cli.binary?.path, current);
   assert.equal(h.notices.length, 1);
-  assert.match(h.notices[0] ?? '', /0\.20\.0.*older than 0\.22\.0/);
+  assert.match(h.notices[0] ?? '', /0\.36\.0.*older than 0\.38\.0/);
 });
 
 test('in a project, eidos runs as the version the project pins', async () => {
   const cli = new EidosCli(host(), minimum, installed(newer));
   await cli.locate('');
-  const result = await cli.run(['runs-as'], { cwd: project('0.22.1') });
-  assert.deepEqual(JSON.parse(result.stdout), { runsAs: '0.22.1' });
+  const result = await cli.run(['runs-as'], { cwd: project('0.38.1') });
+  assert.deepEqual(JSON.parse(result.stdout), { runsAs: '0.38.1' });
 });
 
 test('a project pinning a version older than the extension reads runs as the installed eidos, said once', async () => {
   const h = host();
   const cli = new EidosCli(h, minimum, installed(newer));
   await cli.locate('');
-  const root = project('0.18.0');
+  const root = project('0.30.0');
   const first = await cli.run(['runs-as'], { cwd: root });
   await cli.run(['runs-as'], { cwd: root });
-  assert.deepEqual(JSON.parse(first.stdout), { runsAs: '0.23.0' });
+  assert.deepEqual(JSON.parse(first.stdout), { runsAs: '0.39.0' });
   assert.equal(h.notices.length, 1);
-  assert.match(h.notices[0] ?? '', /runs eidos 0\.18\.0.*as 0\.23\.0.*eidos version pin 0\.23\.0/);
+  assert.match(h.notices[0] ?? '', /runs eidos 0\.30\.0.*as 0\.39\.0.*eidos version pin 0\.39\.0/);
 });
 
 test('a pin moved since is asked again once the project is forgotten', async () => {
   const cli = new EidosCli(host(), minimum, installed(newer));
   await cli.locate('');
-  const root = project('0.18.0');
+  const root = project('0.30.0');
   await cli.run(['runs-as'], { cwd: root });
-  writeFileSync(path.join(root, 'pin'), '0.22.0\n');
+  writeFileSync(path.join(root, 'pin'), '0.38.0\n');
   cli.forgetProject(root);
   const result = await cli.run(['runs-as'], { cwd: root });
-  assert.deepEqual(JSON.parse(result.stdout), { runsAs: '0.22.0' });
+  assert.deepEqual(JSON.parse(result.stdout), { runsAs: '0.38.0' });
 });
 
 test('a read whose --json does not read fails naming the version the extension reads', async () => {
   const cli = new EidosCli(host(), minimum, installed(broken));
   await cli.locate('');
-  await assert.rejects(cli.json(['list'], readBlueprints, { cwd: dir }), /eidos list --json.*0\.22\.0 or later/);
+  await assert.rejects(cli.json(['list'], readBlueprints, { cwd: dir }), /eidos list --json.*0\.38\.0 or later/);
 });
 
 test('a read prints the --json the extension reads', async () => {

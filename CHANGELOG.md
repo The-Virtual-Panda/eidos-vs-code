@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0
+
+A folder of repositories shows every Eidos project in it, and you move between them without being asked which one you mean. It needs eidos 0.38 or later.
+
+- An Eidos workspace file (`.eidos-workspace`) at the top of an open folder names the projects, in its order and by its names, those outside the folder among them. A folder open beside it is searched for projects, which come after. Switch Workspace chooses between several workspace files.
+- Without a workspace file, the projects up to three folders down show, passing over hidden folders, installed packages, build output, tests, fixtures, trials, and seeds. Before, a folder showed only its shallowest project.
+- Opening a file of a project no one listed adds it for the session, with Add to Workspace in its menu. Add Project to Workspace, Remove from Workspace, Locate Folder, and New Workspace change the file by `eidos workspace`.
+- With several projects, Core and Backlog show a root per project, with its own icon where VS Code has one. Focus Project narrows both to one, and each view's title names what it shows. The focus, the workspace chosen, and the last project used are kept for the window.
+- Opening a blueprint or a task selects it in its view.
+- A command acts on the project it was run on, else the open file's, else the focused one, else the last used, and asks only when none answers. New Task names its project and lets you change it.
+- Go to Blueprint and Go to Task search every project, each result under its project; `jira:` searches one.
+- An id held by several projects hovers with each, and Go to Definition offers each.
+- The board's header changes its project, and boards of several projects stay open together.
+- A project is read when it is first needed, and the rest one at a time once the window is quiet; `eidos check` runs for the projects in use.
+
 ## 0.2.1
 
 - The listing's name is Eidos MD Specs and Backlog.

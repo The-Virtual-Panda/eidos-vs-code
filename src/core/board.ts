@@ -18,6 +18,8 @@ export function boardState(input: BoardInput): BoardState {
   const { index, filter } = input;
   const empty: BoardState = {
     project: input.project,
+    projects: [],
+    projectRoot: '',
     boards: [],
     board: null,
     title: 'Board',

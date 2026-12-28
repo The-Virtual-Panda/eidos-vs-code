@@ -30,13 +30,20 @@ function header(state: BoardState): HTMLElement {
   const head = el('header', 'board-head');
 
   const first = el('div', 'row row-title');
+  if (state.projects.length > 1) {
+    const projects = el('select', 'project-select');
+    projects.setAttribute('aria-label', 'Project');
+    for (const project of state.projects) projects.append(new Option(project.label, project.value, false, project.value === state.projectRoot));
+    projects.addEventListener('change', () => vscode.postMessage({ type: 'project', root: projects.value }));
+    first.append(projects);
+  }
   if (state.boards.length > 1) {
     const boards = el('select', 'board-select');
     boards.setAttribute('aria-label', 'Board');
     for (const board of state.boards) boards.append(new Option(board.label, board.value, false, board.value === state.board));
     boards.addEventListener('change', () => vscode.postMessage({ type: 'filter', name: 'board', value: boards.value }));
     first.append(boards);
-  } else {
+  } else if (state.projects.length <= 1) {
     first.append(el('span', 'project-chip', state.project));
   }
   first.append(el('h1', 'board-title', state.title), el('span', 'muted count', `${state.open} open`), el('span', 'spacer'));

@@ -1,6 +1,8 @@
-// One Eidos project in a workspace folder: what the extension last read of it
-// through the CLI's --json, read again when a file in it changes (REQ12,
-// REQ13), and every write to it, which never lands over unsaved edits (REQ17).
+// One Eidos project, in a VS Code folder or outside every one: what the
+// extension last read of it through the CLI's --json, read again when a file in
+// it changes while it is in use and marked to read when next needed otherwise
+// (REQ12, REQ13, B-K57 REQ14), and every write to it, which never lands over
+// unsaved edits (REQ17).
 import * as vscode from 'vscode';
 import path from 'node:path';
 import { stat } from 'node:fs/promises';
@@ -8,8 +10,9 @@ import { CliError, firstLine } from '../core/cli.ts';
 import type { EidosCli } from '../core/cli.ts';
 import { ProjectIndex, emptyFilter, whoAmI } from '../core/model.ts';
 import type { BacklogFilter, Snapshot } from '../core/model.ts';
-import { readBacklog, readBlueprints, readCheck, readFramework, readTaskIds, readUsers, readWhoami } from '../core/shapes.ts';
-import type { Backlog, Finding } from '../core/shapes.ts';
+import { readBacklog, readBlueprints, readCheck, readFramework, readProjectLook, readTaskIds, readUsers, readWhoami } from '../core/shapes.ts';
+import type { Backlog, Finding, ProjectLook } from '../core/shapes.ts';
+import { isInside } from '../core/workspace.ts';
 import type { Notices } from './notices.ts';
 
 // Files the CLI writes for itself on a read (each task's change history, and on a project's first run the
@@ -22,7 +25,7 @@ const ownWrites = [
 ];
 
 // What a read takes in: the framework with the users, the blueprints, and the backlog, each its own command
-type Part = 'framework' | 'blueprints' | 'backlog';
+export type Part = 'framework' | 'blueprints' | 'backlog';
 const allParts: Part[] = ['framework', 'blueprints', 'backlog'];
 
 // A backlog command writes tasks (and the Tasks region of a blueprint, which `eidos list` does not show);
@@ -33,9 +36,19 @@ function partsWritten(args: string[]): Part[] {
   return allParts;
 }
 
+// What the window tells a project: whether it is in use, so a change is read at once rather than marked
+export interface ProjectHost {
+  inUse(project: EidosProject): boolean;
+}
+
 export class EidosProject implements vscode.Disposable {
   readonly root: string;
-  readonly folder: vscode.WorkspaceFolder;
+  // the name the window shows it by: the workspace's, else its own title, else its folder's
+  name: string;
+  // its Framework.yaml id, where the workspace or this machine's list gives it
+  id: string | null;
+  // its own icon and color, as `eidos icons list --json` gives them
+  look: ProjectLook | null = null;
   index: ProjectIndex | null = null;
   findings: Finding[] = [];
   filter: BacklogFilter = emptyFilter();
@@ -44,6 +57,11 @@ export class EidosProject implements vscode.Disposable {
 
   private readonly cli: EidosCli;
   private readonly notices: Notices;
+  private readonly host: ProjectHost;
+  // what changed while the project was not in use, read when it is next needed
+  private readonly dirty = new Set<Part>();
+  // whether `eidos check` has not seen the project as it is: never checked, or changed while out of use
+  checkStale = true;
   private readonly changed = new vscode.EventEmitter<void>();
   private readonly checked = new vscode.EventEmitter<void>();
   private readonly filtered = new vscode.EventEmitter<void>();
@@ -62,11 +80,13 @@ export class EidosProject implements vscode.Disposable {
   private checkAgain = false;
   private writes: Promise<unknown> = Promise.resolve();
 
-  constructor(folder: vscode.WorkspaceFolder, root: string, cli: EidosCli, notices: Notices) {
-    this.folder = folder;
+  constructor(root: string, name: string, id: string | null, cli: EidosCli, notices: Notices, host: ProjectHost) {
     this.root = root;
+    this.name = name;
+    this.id = id;
     this.cli = cli;
     this.notices = notices;
+    this.host = host;
 
     const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(root, '**/*.{md,yaml,yml,json}'));
     const onFile = (uri: vscode.Uri) => void this.fileChanged(uri);
@@ -77,14 +97,48 @@ export class EidosProject implements vscode.Disposable {
     vscode.workspace.onDidSaveTextDocument((document) => this.saved(document), null, this.disposables);
   }
 
-  get name(): string {
-    if (this.root === this.folder.uri.fsPath) return this.folder.name;
-    return `${this.folder.name}/${path.relative(this.folder.uri.fsPath, this.root)}`;
+  contains(file: string): boolean {
+    return isInside(file, this.root);
   }
 
-  contains(file: string): boolean {
-    const relative = path.relative(this.root, file);
-    return !relative.startsWith('..') && !path.isAbsolute(relative);
+  // Whether a read would bring anything: never read, or changed while not in use. One that could not be read is read
+  // again only when a file of it changes or on Refresh, so a view asking for it never runs the read in a loop.
+  get needsRead(): boolean {
+    if (this.dirty.size > 0) return true;
+    return this.index === null && this.failure === null && this.cli.status === 'ready';
+  }
+
+  // Reads what the project needs, or waits on the read in flight
+  ensureRead(): Promise<void> {
+    if (this.cli.status !== 'ready') return Promise.resolve();
+    if (this.dirty.size > 0) {
+      const parts = this.index ? [...this.dirty] : allParts;
+      this.dirty.clear();
+      return this.read(parts);
+    }
+    if (this.index === null && this.failure === null) return this.read();
+    return this.reading ?? Promise.resolve();
+  }
+
+  // The project is read again whole when it is next needed (Refresh, for a project not in use)
+  markDirty(parts: Part[] = allParts): void {
+    for (const part of parts) this.dirty.add(part);
+    this.checkStale = true;
+  }
+
+  // The project left the screen: a read or a check it was waiting for is kept as a mark, done when it is next in use
+  leaveUse(): void {
+    if (this.readTimer !== undefined && this.scheduled.size > 0) {
+      clearTimeout(this.readTimer);
+      this.readTimer = undefined;
+      if (this.index !== null || this.failure !== null) this.markDirty([...this.scheduled]);
+      this.scheduled.clear();
+    }
+    if (this.checkTimer !== undefined) {
+      clearTimeout(this.checkTimer);
+      this.checkTimer = undefined;
+      this.checkStale = true;
+    }
   }
 
   // A change made while a write of the extension's own runs is read by the read that follows the write,
@@ -98,7 +152,14 @@ export class EidosProject implements vscode.Disposable {
       .then((stats) => stats.mtimeMs)
       .catch(() => null);
     if (modified !== null && modified < this.lastReadStarted) return;
-    this.scheduleRead(this.partsFor(uri.fsPath));
+    const parts = this.partsFor(uri.fsPath);
+    if (!this.host.inUse(this)) {
+      // read when it is next needed, so a project nobody looks at costs nothing while it changes
+      if (this.index !== null || this.failure !== null) this.markDirty(parts);
+      else this.checkStale = true;
+      return;
+    }
+    this.scheduleRead(parts);
     this.scheduleCheck();
   }
 
@@ -112,7 +173,7 @@ export class EidosProject implements vscode.Disposable {
   }
 
   private saved(document: vscode.TextDocument): void {
-    if (!this.contains(document.uri.fsPath)) return;
+    if (!this.contains(document.uri.fsPath) || !this.host.inUse(this)) return;
     this.scheduleCheck();
   }
 
@@ -120,6 +181,7 @@ export class EidosProject implements vscode.Disposable {
     for (const part of parts) this.scheduled.add(part);
     clearTimeout(this.readTimer);
     this.readTimer = setTimeout(() => {
+      this.readTimer = undefined;
       const asked = [...this.scheduled];
       this.scheduled.clear();
       void this.read(asked);
@@ -128,7 +190,10 @@ export class EidosProject implements vscode.Disposable {
 
   scheduleCheck(delay = 1200): void {
     clearTimeout(this.checkTimer);
-    this.checkTimer = setTimeout(() => void this.check(), delay);
+    this.checkTimer = setTimeout(() => {
+      this.checkTimer = undefined;
+      void this.check();
+    }, delay);
   }
 
   // Reads the parts asked for, each by its command, all at once. One asked for while a read runs is made after
@@ -164,18 +229,20 @@ export class EidosProject implements vscode.Disposable {
     const reads = (part: Part) => last === null || asked.has(part);
     const noUsers = { users: [], acting: null };
     try {
-      const [framework, blueprints, backlog, users, seat] = await Promise.all([
+      const [framework, blueprints, backlog, users, seat, look] = await Promise.all([
         reads('framework') ? this.cli.json([...project, 'framework'], readFramework, options) : last?.framework,
         reads('blueprints') ? this.cli.json([...project, 'list'], readBlueprints, options) : last?.blueprints,
         reads('backlog') ? this.readBacklog() : (last?.backlog ?? null),
         reads('framework') ? this.cli.json([...project, 'users', 'list'], readUsers, options).catch(() => noUsers) : { users: last?.users ?? [], acting: null },
         last === null ? this.cli.json([...project, 'whoami'], readWhoami, options).catch(() => null) : null,
+        reads('framework') ? this.cli.json([...project, 'icons', 'list'], readProjectLook, options).catch(() => null) : this.look,
       ]);
       if (!framework || !blueprints) throw new Error('the project was read in part before it was read whole');
       let me = last?.me ?? null;
       if (seat) me = whoAmI(users.users, users.acting, seat);
       const snapshot: Snapshot = { root: this.root, framework, blueprints, backlog, users: users.users, me };
       this.index = new ProjectIndex(snapshot);
+      this.look = look;
       this.failure = null;
       await this.refreshSearch(false);
       this.changed.fire();
@@ -226,6 +293,7 @@ export class EidosProject implements vscode.Disposable {
         try {
           const result = await this.cli.json(['--project', this.root, 'check'], readCheck, { cwd: this.root, acceptCodes: [0, 1] });
           this.findings = result.findings;
+          this.checkStale = false;
           this.checked.fire();
         } catch (error) {
           this.notices.log(`check: ${error instanceof Error ? error.message : String(error)}`);

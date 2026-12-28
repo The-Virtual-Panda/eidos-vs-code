@@ -36,16 +36,36 @@ email, then by name. What would close it: the alias the CLI acts as (the same on
 ## The one-second budget (REQ13)
 
 On the 277 blueprints and 440 tasks of the Eidos project, the four reads at start (`framework`, `list`,
-`backlog`, `users list`) take about 1.4 s together, `eidos list --json` alone about 1.2 s of it. After that
+`backlog`, `users list`) take about 1.4 s together, `eidos list --json` alone about 1.2 s of it. In an Eidos workspace each project costs the same, so the extension reads only the projects in
+use at start (B-K57 REQ14) and the rest one at a time once the window is quiet. After that
 the extension reads only what a change touched, and Properties, hovers, and CodeLens answer from memory. A
 thousand blueprints would be over a second at start. What would close it: a faster `list`, or one command that
 prints the framework, the blueprints, and the backlog in one process.
+
+## A project's look (B-K57 REQ5)
+
+`eidos icons list --json` gives a project's own look as an icon (`lucide:<name>` or an emoji), a color (a tone's
+name or `#rrggbb`), and an image's file name. A tree draws only VS Code's codicons and theme colors, so a project's
+root wears its icon only where a Lucide name maps plainly onto a codicon (`book`, `graduation-cap` as
+`mortar-board`, `code-xml` as `code`, and a few dozen more, in `src/core/look.ts`), and its color only where it is a
+named tone. An emoji, an icon with no codicon (`clapperboard`), a `#rrggbb` color, and an image keep the layers
+icon in Eidos's accent. The image is named but not located by any `--json`, and the extension does not read the
+app's settings to find it. What would close it: the image's path in `icons list --json`, which a tree could draw
+as a file icon.
+
+## The Eidos workspace's own look
+
+`eidos workspace show --json` gives the projects but not the workspace's look (`eidos workspace look` prints it
+as words), so the views' title names the workspace by its projects and the focus, never by its icon.
 
 ## Reads that write
 
 A read writes files of its own: every task's change history (`.eidos/plugins/backlog/history/`) and, on a
 project's first run on a machine, `.eidos/me.md` and `.eidos/plugins/eidosmd/local.yaml`. The extension leaves
 those out of what it watches, so a read never sets off another.
+Since every project of an Eidos workspace is read in the background once the window is quiet, each gets those
+writes, as it would opened in the app. `eidos workspace add` gives a project its permanent id in
+`.eidos/Framework.yaml` where it has none, which the CLI asks to be committed.
 
 ## Smaller notes
 

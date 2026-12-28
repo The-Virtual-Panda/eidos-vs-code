@@ -7,14 +7,43 @@ anywhere in the workspace.
 
 ![A spec open in VS Code's markdown editor, its frontmatter as a form in Properties, the Core and the Backlog beneath](media/screenshots/sidebar.png)
 
-It turns on in a workspace folder holding an Eidos project (a `.eidos/` folder at the folder or beneath it), and
-it stands where any outside tool could: every read is a command of the `eidos` CLI run with `--json`, and every
+It turns on in a window whose folders hold an Eidos project (a `.eidos/` folder) or an Eidos workspace file
+(`.eidos-workspace`), and it stands where any outside tool could: every read is a command of the `eidos` CLI run with `--json`, and every
 write is the command a person would run, so a project changed from VS Code is the same as one changed in Eidos
 MD or from the shell. Authoring the Core (new blueprints, moving them, the framework) stays in Eidos MD and the
 CLI.
 
-It needs the `eidos` CLI, 0.22 or later, and offers to install it when there is none (see
+It needs the `eidos` CLI, 0.38 or later, and offers to install it when there is none (see
 [Which eidos it runs](#which-eidos-it-runs)).
+
+## Projects and Eidos workspaces
+
+A folder of repositories, each with its own Eidos project, shows them all:
+
+- **An Eidos workspace file** at the top of a folder open in VS Code (the `.eidos-workspace` file Eidos MD and
+  `eidos workspace` keep) names the projects, in its order and by its names, those kept outside the folder among
+  them. It speaks for its folder and everything beneath it; a folder open beside it is searched as below, its
+  projects after the workspace's. With more than one workspace file, **Switch Workspace** chooses, and the window
+  remembers the choice. A project of the workspace that is not on this computer is listed with **Locate Folder**.
+- **With no workspace file**, every project up to three folders below the open folder shows, passing over hidden
+  folders, `node_modules`, build output (`dist`, `build`, `out`, `target`, `vendor`), tests, fixtures, trials, and
+  seeds.
+- **Opening a file of a project no one listed** adds it for the session, with **Add to Workspace** in its menu.
+  The workspace file changes only when you ask: **Add Project to Workspace**, **Remove from Workspace**, **Locate
+  Folder**, and **New Workspace** (from the projects shown) each run the `eidos workspace` command a person would.
+
+With several projects, Core and Backlog show a root per project, under its name and with its own icon where VS
+Code has one. **Focus Project** narrows both to one project, or back to **All projects**, and the view's title
+names what it shows. Opening a blueprint or a task selects it in its view. A command acts on the project it was
+run on, else the open file's, else the focused one, else the last one used, and asks only when none answers.
+**Go to Blueprint** and **Go to Task** search every project (or the focused one), each result under its project;
+`jira:` before the words searches the projects whose name has a word starting `jira`. An id written in a file is
+looked for in that file's project first; one held by several other projects hovers and opens with each. The
+board shows one project, and its header changes which.
+
+A project is read when it is first needed (focused, opened in a view, searched, or a file of it opened), and the
+rest one at a time once the window is quiet, so ids hover everywhere and a workspace of many projects starts as
+fast as one. `eidos check` runs for the projects in use; **Run Check** checks every project in scope.
 
 ## What it adds
 
@@ -55,7 +84,7 @@ The pictures show Reelhouse, a made-up streaming product.
 
 ## Which eidos it runs
 
-The extension runs the `eidos` CLI you installed, 0.22 or later (the version `package.json` names under
+The extension runs the `eidos` CLI you installed, 0.38 or later (the version `package.json` names under
 `eidos.minimum`). It looks for it on the PATH, then where the install script puts it (`~/.local/bin`, or
 `%LOCALAPPDATA%\Programs\eidos` on Windows). When there is none, the Eidos sidebar offers **Install the Eidos
 CLI**, which runs the CLI's own install command in a terminal:
@@ -80,11 +109,13 @@ pnpm build
 pnpm check              # TypeScript
 pnpm test               # unit tests
 pnpm test:host test/host/project   # the Extension Development Host checks, on a copy of the project (any Eidos project works)
+pnpm test:host:workspace test/host/project   # the same, on a folder of copies of it under an Eidos workspace file
 pnpm package            # the VSIX, one for every platform
 node scripts/screenshots/run.mjs <project>  # the poses the README's pictures show, for capturing them again
 ```
 
-The tests and a development build run the `eidos` you installed. Press F5 with the repository open to run it in
+The tests and a development build run the `eidos` you installed. With VS Code already open, point `VSCODE_PATH`
+at another copy (the download in `.vscode-test/`) so the tests start their own. Press F5 with the repository open to run it in
 an Extension Development Host.
 
 What the CLI does not publish yet, and how the extension stands in for it, is in [docs/gaps.md](docs/gaps.md).

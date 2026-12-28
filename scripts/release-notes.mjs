@@ -23,4 +23,4 @@ console.log(`${body}
 code --install-extension ${file}
 \`\`\`
 
-The extension runs the Eidos CLI you install, ${minimum} or later, and offers to install it when there is none. **Open in Eidos** needs Eidos MD ${minimum} or later.`);
+The extension runs the Eidos CLI you install, ${minimum} or later, and offers to install it when there is none. **Open in Eidos** needs Eidos MD 0.22 or later.`);

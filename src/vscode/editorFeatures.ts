@@ -5,10 +5,12 @@
 // project as last read, never a command run per request (REQ13).
 import * as vscode from 'vscode';
 import { findingsByFile } from '../core/model.ts';
+import type { Entity } from '../core/model.ts';
 import type { Finding, Task } from '../core/shapes.ts';
 import { idAt, isNotesSection, requirementLine, taskLayout } from '../core/text.ts';
 import type { Projects } from './projects.ts';
 import type { EidosProject } from './project.ts';
+import { treeLook } from '../core/look.ts';
 
 export function sectionsOf(project: EidosProject, task: Task) {
   const settings = project.index?.snapshot.backlog?.settings;
@@ -114,6 +116,8 @@ export class Problems implements vscode.CodeActionProvider, vscode.Disposable {
 
 // ── Ids: hover and Go to Definition ────────────────────────────────────────
 
+// An id is looked for first in the project of the file it is written in; where that project does not have it and several
+// others do, the hover shows each with its project and Go to Definition offers each (B-K57 REQ10)
 export class IdLinks implements vscode.HoverProvider, vscode.DefinitionProvider {
   private readonly projects: Projects;
 
@@ -125,8 +129,8 @@ export class IdLinks implements vscode.HoverProvider, vscode.DefinitionProvider 
     const line = document.lineAt(position.line).text;
     const match = idAt(line, position.character);
     if (!match) return undefined;
-    const found = this.projects.find(match.id, document.uri.fsPath);
-    if (!found) return undefined;
+    const found = this.projects.findAll(match.id, document.uri.fsPath);
+    if (found.length === 0) return undefined;
     const range = new vscode.Range(position.line, match.start, position.line, match.end);
     return { match, found, range };
   }
@@ -137,42 +141,53 @@ export class IdLinks implements vscode.HoverProvider, vscode.DefinitionProvider 
     const { found, match } = at;
     const markdown = new vscode.MarkdownString(undefined, true);
     markdown.isTrusted = { enabledCommands: ['eidos.openId', 'eidos.openBoard'] };
-    const open = `command:eidos.openId?${encodeURIComponent(JSON.stringify([match.id, document.uri.fsPath, match.requirement]))}`;
-    if (found.entity.kind === 'blueprint') {
-      const blueprint = found.entity.blueprint;
-      const status = [blueprint.properties['maturity'], blueprint.properties['implementation_status'], blueprint.properties['status']].filter((value) => typeof value === 'string').join(' · ');
-      markdown.appendMarkdown(`$(layers) \`${blueprint.id}\` **${escapeMarkdown(blueprint.title)}**`);
-      if (match.requirement) markdown.appendMarkdown(` · ${match.requirement}`);
-      markdown.appendMarkdown('\n\n');
-      if (blueprint.summary) markdown.appendMarkdown(`${escapeMarkdown(blueprint.summary)}\n\n`);
-      if (status) markdown.appendMarkdown(`${escapeMarkdown(status)}\n\n`);
-      markdown.appendMarkdown(`[Open Blueprint](${open})`);
-    } else {
-      const task = found.entity.task;
-      const people = task.assignee.map((alias) => `@${alias}`).join(' ');
-      const facts = [task.status, task.priority, people].filter((value) => value).join(' · ');
-      const description = task.sections.find((section) => section.type === 'text' && section.text.trim())?.text ?? '';
-      markdown.appendMarkdown(`$(tasklist) \`${task.id}\` **${escapeMarkdown(task.title)}**\n\n`);
-      if (facts) markdown.appendMarkdown(`${escapeMarkdown(facts)}\n\n`);
-      if (description) markdown.appendMarkdown(`${escapeMarkdown(firstSentences(description))}\n\n`);
-      const served = task.blueprints.map((blueprint) => blueprint.title ?? blueprint.id).join(', ');
-      if (served) markdown.appendMarkdown(`Serves ${escapeMarkdown(served)}\n\n`);
-      markdown.appendMarkdown(`[Open Task](${open}) · [Open Board](command:eidos.openBoard)`);
-    }
+    const own = this.projects.forFile(document.uri.fsPath);
+    // the project is named wherever it is not the file's own, or the id is in several
+    const named = found.length > 1 || (this.projects.all.length > 1 && found[0]?.project !== own);
+    found.forEach(({ project, entity }, place) => {
+      if (place > 0) markdown.appendMarkdown('\n\n---\n\n');
+      if (named) markdown.appendMarkdown(`$(${treeLook(project.look).icon}) ${escapeMarkdown(project.name)}\n\n`);
+      const open = `command:eidos.openId?${encodeURIComponent(JSON.stringify([match.id, document.uri.fsPath, match.requirement, project.root]))}`;
+      if (entity.kind === 'blueprint') {
+        const blueprint = entity.blueprint;
+        const status = [blueprint.properties['maturity'], blueprint.properties['implementation_status'], blueprint.properties['status']].filter((value) => typeof value === 'string').join(' · ');
+        markdown.appendMarkdown(`$(layers) \`${blueprint.id}\` **${escapeMarkdown(blueprint.title)}**`);
+        if (match.requirement) markdown.appendMarkdown(` · ${match.requirement}`);
+        markdown.appendMarkdown('\n\n');
+        if (blueprint.summary) markdown.appendMarkdown(`${escapeMarkdown(blueprint.summary)}\n\n`);
+        if (status) markdown.appendMarkdown(`${escapeMarkdown(status)}\n\n`);
+        markdown.appendMarkdown(`[Open Blueprint](${open})`);
+      } else {
+        const task = entity.task;
+        const people = task.assignee.map((alias) => `@${alias}`).join(' ');
+        const facts = [task.status, task.priority, people].filter((value) => value).join(' · ');
+        const description = task.sections.find((section) => section.type === 'text' && section.text.trim())?.text ?? '';
+        markdown.appendMarkdown(`$(tasklist) \`${task.id}\` **${escapeMarkdown(task.title)}**\n\n`);
+        if (facts) markdown.appendMarkdown(`${escapeMarkdown(facts)}\n\n`);
+        if (description) markdown.appendMarkdown(`${escapeMarkdown(firstSentences(description))}\n\n`);
+        const served = task.blueprints.map((blueprint) => blueprint.title ?? blueprint.id).join(', ');
+        if (served) markdown.appendMarkdown(`Serves ${escapeMarkdown(served)}\n\n`);
+        const board = `command:eidos.openBoard?${encodeURIComponent(JSON.stringify([{ root: project.root }]))}`;
+        markdown.appendMarkdown(`[Open Task](${open}) · [Open Board](${board})`);
+      }
+    });
     return new vscode.Hover(markdown, at.range);
   }
 
   async provideDefinition(document: vscode.TextDocument, position: vscode.Position): Promise<vscode.LocationLink[] | undefined> {
     const at = this.at(document, position);
     if (!at) return undefined;
-    const target = await locate(at.found.project, at.found.entity, at.match.requirement);
-    if (!target) return undefined;
-    return [{ originSelectionRange: at.range, targetUri: target.uri, targetRange: target.range }];
+    const links: vscode.LocationLink[] = [];
+    for (const { project, entity } of at.found) {
+      const target = await locate(project, entity, at.match.requirement);
+      if (target) links.push({ originSelectionRange: at.range, targetUri: target.uri, targetRange: target.range });
+    }
+    return links.length > 0 ? links : undefined;
   }
 }
 
 // Where an id opens: its file, and for a blueprint id with a requirement label, that requirement's line
-export async function locate(project: EidosProject, entity: NonNullable<ReturnType<Projects['find']>>['entity'], requirement: string | null): Promise<{ uri: vscode.Uri; range: vscode.Range } | undefined> {
+export async function locate(project: EidosProject, entity: Entity, requirement: string | null): Promise<{ uri: vscode.Uri; range: vscode.Range } | undefined> {
   const index = project.index;
   if (!index) return undefined;
   const relative = entity.kind === 'blueprint' ? entity.blueprint.path : entity.task.file;
